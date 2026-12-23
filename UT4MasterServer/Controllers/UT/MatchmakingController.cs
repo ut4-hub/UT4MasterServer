@@ -107,6 +107,18 @@ public sealed class MatchmakingController : JsonAPIController
 		}
 
 		server.ServerAddress = ipClient.ToString();
+
+		// Local-dev: heartbeats from a game-server on the docker host arrive
+		// at the api container via the docker0 bridge gateway (172.x.x.x).
+		// UT4 clients can't reach that, so collapse the docker-bridge view
+		// back to the loopback the user actually has.
+		var ipBytes = ipClient.GetAddressBytes();
+		if (ipClient.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+			ipBytes[0] == 172 && ipBytes[1] >= 16 && ipBytes[1] <= 31)
+		{
+			server.ServerAddress = "127.0.0.1";
+		}
+
 		server.Started = false;
 
 		GameServerTrust trust = GameServerTrust.Untrusted;
@@ -443,7 +455,12 @@ public sealed class MatchmakingController : JsonAPIController
 	[HttpPost("session/matchMakingRequest")]
 	public async Task<IActionResult> ListGameServers([FromBody] GameServerFilterRequest filter)
 	{
-		if (User.Identity is not EpicUserIdentity)
+		if (User.Identity is EpicUserIdentity euid)
+		{
+			logger.LogInformation("matchMakingRequest from {Who} buildId={Build} criteria={N}",
+				euid.Session.AccountID, filter.BuildUniqueId, filter.Criteria?.Count);
+		}
+		else
 		{
 			logger.LogInformation($"'{Request.HttpContext.Connection.RemoteIpAddress}' accessed GameServer list without authentication");
 		}
