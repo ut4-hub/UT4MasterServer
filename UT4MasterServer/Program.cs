@@ -118,7 +118,9 @@ public static class Program
 			.AddScoped<MatchmakingService>()
 			.AddScoped<StatisticsService>()
 			.AddScoped<RatingsService>()
-			.AddScoped<LogReportService>();
+			.AddScoped<LogReportService>()
+			.AddScoped<EmailService>()
+			.AddScoped<PasswordResetService>();
 
 		// services whose instance is created once and are persistent
 		builder.Services

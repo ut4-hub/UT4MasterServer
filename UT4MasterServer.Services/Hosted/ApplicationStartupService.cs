@@ -15,6 +15,7 @@ public sealed class ApplicationStartupService : IHostedService
 	private readonly ClientService clientService;
 	private readonly RatingsService ratingsService;
 	private readonly LogReportService logReportService;
+	private readonly PasswordResetService passwordResetService;
 
 	public ApplicationStartupService(
 		ILogger<ApplicationStartupService> logger,
@@ -23,7 +24,9 @@ public sealed class ApplicationStartupService : IHostedService
 		ILogger<CloudStorageService> cloudStorageLogger,
 		ILogger<RatingsService> ratingsLogger,
 		ILogger<LogReportService> logReportLogger,
-		IOptions<LogReportSettings> logReportSettings)
+		IOptions<LogReportSettings> logReportSettings,
+		ILogger<EmailService> emailLogger,
+		ILogger<PasswordResetService> passwordResetLogger)
 	{
 		this.logger = logger;
 		var db = new DatabaseContext(settings);
@@ -33,6 +36,8 @@ public sealed class ApplicationStartupService : IHostedService
 		clientService = new ClientService(db);
 		ratingsService = new RatingsService(ratingsLogger, db);
 		logReportService = new LogReportService(logReportLogger, db, logReportSettings);
+		var emailService = new EmailService(settings, emailLogger);
+		passwordResetService = new PasswordResetService(db, accountService, emailService, settings, passwordResetLogger);
 	}
 
 	public async Task StartAsync(CancellationToken cancellationToken)
@@ -42,6 +47,7 @@ public sealed class ApplicationStartupService : IHostedService
 		await statisticsService.CreateIndexesAsync();
 		await ratingsService.CreateIndexesAsync();
 		await logReportService.CreateIndexesAsync();
+		await passwordResetService.CreateIndexesAsync();
 
 		logger.LogInformation("Initializing MongoDB CloudStorage.");
 		await cloudStorageService.EnsureSystemFilesExistAsync();
