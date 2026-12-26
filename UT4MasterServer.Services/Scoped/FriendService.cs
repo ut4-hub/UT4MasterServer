@@ -1,16 +1,25 @@
 using MongoDB.Driver;
 using UT4MasterServer.Models.Database;
 using UT4MasterServer.Common;
+using UT4MasterServer.Services.Singleton;
 
 namespace UT4MasterServer.Services.Scoped;
 
 public sealed class FriendService
 {
 	private readonly IMongoCollection<FriendRequest> friendCollection;
+	private readonly XmppRosterSyncService xmppSync;
 
-	public FriendService(DatabaseContext dbContext)
+	public FriendService(DatabaseContext dbContext, XmppRosterSyncService xmppSync)
 	{
 		friendCollection = dbContext.Database.GetCollection<FriendRequest>("friends");
+		this.xmppSync = xmppSync;
+	}
+
+	public async Task<List<EpicID>> GetAcceptedFriendIdsAsync(EpicID accountID)
+	{
+		List<FriendRequest> all = await GetFriendsAsync(accountID);
+		return all.Where(f => f.Status == FriendStatus.Accepted).Select(f => f.Sender == accountID ? f.Receiver : f.Sender).ToList();
 	}
 
 	public async Task<bool> SendFriendRequestAsync(EpicID from, EpicID to)
@@ -46,6 +55,7 @@ public sealed class FriendService
 				x => x.Sender == to && x.Receiver == from,
 				Builders<FriendRequest>.Update.Set(f => f.Status, FriendStatus.Accepted));
 			friendRequestAccepted = true;
+			xmppSync.PushPair(from, to, true);
 		}
 
 		// remove outgoing block if it exists
@@ -73,6 +83,7 @@ public sealed class FriendService
 			(x.Sender == accountID && x.Receiver == acceptsFrom ||
 			 x.Sender == acceptsFrom && x.Receiver == accountID) &&
 			x.Status != FriendStatus.Blocked);
+		xmppSync.PushPair(accountID, acceptsFrom, false);
 
 		return result.IsAcknowledged; // TODO: is this correct return to confirm whether friend was removed?
 	}
@@ -84,6 +95,8 @@ public sealed class FriendService
 			x.Sender == accountID && x.Receiver == blockedAccount ||
 			x.Sender == blockedAccount && x.Receiver == accountID
 		);
+
+		xmppSync.PushPair(accountID, blockedAccount, false);
 
 		// create block request
 		var friend = new FriendRequest
@@ -126,6 +139,10 @@ public sealed class FriendService
 
 	public async Task RemoveAllByAccountAsync(EpicID accountID)
 	{
+		foreach (EpicID other in await GetAcceptedFriendIdsAsync(accountID))
+		{
+			xmppSync.PushPair(accountID, other, false);
+		}
 		await friendCollection.DeleteManyAsync(x => x.Sender == accountID || x.Receiver == accountID);
 	}
 }

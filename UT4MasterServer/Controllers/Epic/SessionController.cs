@@ -24,12 +24,17 @@ public sealed class SessionController : JsonAPIController
 	private readonly AccountService accountService;
 	private readonly SessionService sessionService;
 	private readonly CodeService codeService;
+	private readonly FriendService friendService;
+	private readonly XmppRosterSyncService xmppSync;
 	private readonly bool allowPasswordGrant;
 
 	public SessionController(
 		SessionService sessionService, CodeService codeService, AccountService accountService,
+		FriendService friendService, XmppRosterSyncService xmppSync,
 		IOptions<ApplicationSettings> settings, ILogger<SessionController> logger) : base(logger)
 	{
+		this.friendService = friendService;
+		this.xmppSync = xmppSync;
 		this.codeService = codeService;
 		this.sessionService = sessionService;
 		this.accountService = accountService;
@@ -411,6 +416,19 @@ public sealed class SessionController : JsonAPIController
 		};
 
 		Account? account = await accountService.GetAccountAsync(user.Session.AccountID);
+
+		// The chat server calls this to check a login. At that moment the account's roster there is brought in line with
+		// the friend list (at most every 30 s per account; never delays or fails this answer).
+		if (xmppSync.Enabled && xmppSync.ShouldReconcile(user.Session.AccountID, TimeSpan.FromSeconds(30)))
+		{
+			EpicID syncAccount = user.Session.AccountID;
+			List<EpicID> friendIds = await friendService.GetAcceptedFriendIdsAsync(syncAccount);
+			_ = Task.Run(async () =>
+			{
+				try { await xmppSync.ReconcileAsync(syncAccount, friendIds); }
+				catch (Exception) { /* repaired by the periodic comparison */ }
+			});
+		}
 
 		var obj = new JObject()
 		{
