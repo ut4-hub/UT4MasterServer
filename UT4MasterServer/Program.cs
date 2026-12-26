@@ -66,7 +66,8 @@ public static class Program
 			.Configure<StatisticsSettings>(builder.Configuration.GetSection("StatisticsSettings"))
 			.Configure<TrustedGameServerSettings>(builder.Configuration.GetSection("Trusted"))
 			.Configure<ReCaptchaSettings>(builder.Configuration.GetSection("ReCaptchaSettings"))
-			.Configure<LogReportSettings>(builder.Configuration.GetSection("LogReportSettings"));
+			.Configure<LogReportSettings>(builder.Configuration.GetSection("LogReportSettings"))
+			.Configure<XmppSettings>(builder.Configuration.GetSection("Xmpp"));
 
 		builder.Services.Configure<ApplicationSettings>(x =>
 		{
@@ -127,12 +128,14 @@ public static class Program
 			.AddSingleton<RuntimeInfoService>()
 			.AddSingleton<CodeService>()
 			.AddSingleton<MatchmakingWaitTimeEstimateService>()
-			.AddSingleton<LogReportRateLimitService>();
+			.AddSingleton<LogReportRateLimitService>()
+			.AddSingleton<XmppRosterSyncService>();
 
 		// hosted services
 		builder.Services
 			.AddHostedService<ApplicationStartupService>()
-			.AddHostedService<ApplicationBackgroundCleanupService>();
+			.AddHostedService<ApplicationBackgroundCleanupService>()
+			.AddHostedService<XmppFullSyncService>();
 
 		builder.Services
 			.AddAuthentication(/*by default there is no authentication*/)

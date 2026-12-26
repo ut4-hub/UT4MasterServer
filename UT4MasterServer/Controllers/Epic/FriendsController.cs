@@ -4,6 +4,7 @@ using UT4MasterServer.Authentication;
 using UT4MasterServer.Models.Database;
 using UT4MasterServer.Common;
 using UT4MasterServer.Services.Scoped;
+using UT4MasterServer.Services.Singleton;
 using UT4MasterServer.Common.Helpers;
 
 namespace UT4MasterServer.Controllers.Epic;
@@ -18,10 +19,35 @@ namespace UT4MasterServer.Controllers.Epic;
 public sealed class FriendsController : JsonAPIController
 {
 	private readonly FriendService friendService;
+	private readonly XmppRosterSyncService xmppSync;
 
-	public FriendsController(ILogger<FriendsController> logger, FriendService friendService) : base(logger)
+	public FriendsController(ILogger<FriendsController> logger, FriendService friendService, XmppRosterSyncService xmppSync) : base(logger)
 	{
 		this.friendService = friendService;
+		this.xmppSync = xmppSync;
+	}
+
+	/// <summary>
+	/// Where the game connects for presence and friend chat. The complete address comes from here so the client
+	/// carries no host name or path. Empty / enabled=false means: chat and presence stay off.
+	/// </summary>
+	[HttpGet("xmpp")]
+	public IActionResult GetXmppInfo()
+	{
+		if (User.Identity is not EpicUserIdentity)
+		{
+			return Unauthorized();
+		}
+		var settings = xmppSync.Settings;
+		bool enabled = !string.IsNullOrWhiteSpace(settings.WebSocketUrl) && !string.IsNullOrWhiteSpace(settings.Domain);
+		var obj = new JObject();
+		obj.Add("enabled", enabled);
+		if (enabled)
+		{
+			obj.Add("url", settings.WebSocketUrl);
+			obj.Add("domain", settings.Domain);
+		}
+		return Json(obj);
 	}
 
 	#region friends
