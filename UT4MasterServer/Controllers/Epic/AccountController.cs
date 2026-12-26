@@ -102,6 +102,39 @@ public sealed class AccountController : JsonAPIController
 		return Json(obj.ToString(Newtonsoft.Json.Formatting.None));
 	}
 
+	/// <summary>
+	/// Epic-compatible lookup of an account id by exact display name (used by the game to add a friend by
+	/// name). Returns only id and display name. Requires a logged-in session, like every other call here.
+	/// </summary>
+	[HttpGet("public/account/displayName/{displayName}")]
+	public async Task<IActionResult> GetAccountByDisplayName(string displayName)
+	{
+		if (User.Identity is not EpicUserIdentity)
+		{
+			return Unauthorized();
+		}
+
+		Account? account = await accountService.GetAccountAsync(displayName);
+		if (account == null)
+		{
+			return NotFound(new ErrorResponse
+			{
+				ErrorCode = "errors.com.epicgames.account.account_not_found",
+				ErrorMessage = $"Sorry, we couldn't find an account for {displayName}",
+				MessageVars = new[] { displayName },
+				NumericErrorCode = 18007,
+				OriginatingService = "com.epicgames.account.public",
+				Intent = "prod",
+			});
+		}
+
+		var obj = new JObject();
+		obj.Add("id", account.ID.ToString());
+		obj.Add("displayName", account.Username);
+		obj.Add("externalAuths", new JObject());
+		return Json(obj.ToString(Newtonsoft.Json.Formatting.None));
+	}
+
 	[HttpGet("public/account")]
 	public async Task<IActionResult> GetAccounts([FromQuery(Name = "accountId")] List<string> accountIDs)
 	{

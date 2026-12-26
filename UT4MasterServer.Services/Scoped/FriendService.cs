@@ -15,6 +15,25 @@ public sealed class FriendService
 
 	public async Task<bool> SendFriendRequestAsync(EpicID from, EpicID to)
 	{
+		// Never relate an account to itself.
+		if (from == to)
+		{
+			return false;
+		}
+
+		// If the receiver has blocked the sender, the request is dropped without a record (and without
+		// telling the sender): the blocked account must not show up in the receiver's request list.
+		if (await friendCollection.Find(x => x.Sender == to && x.Receiver == from && x.Status == FriendStatus.Blocked).AnyAsync())
+		{
+			return true;
+		}
+
+		// Already friends or already asked: nothing to add (prevents duplicate rows).
+		if (await friendCollection.Find(x => (x.Sender == from && x.Receiver == to && x.Status != FriendStatus.Blocked) || (x.Sender == to && x.Receiver == from && x.Status == FriendStatus.Accepted)).AnyAsync())
+		{
+			return true;
+		}
+
 		var friendRequestAccepted = false;
 
 		// check if there is already inbound request
