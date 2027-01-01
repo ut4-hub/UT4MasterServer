@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Common.Helpers;
 using UT4MasterServer.Common;
@@ -77,7 +77,7 @@ public sealed class AccountController : JsonAPIController
 			});
 		}
 
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("id", account.ID.ToString());
 		obj.Add("displayName", account.Username);
 		obj.Add("name", $"{account.Username}"); // fake a random one
@@ -99,7 +99,7 @@ public sealed class AccountController : JsonAPIController
 		obj.Add("cabinedMode", false);
 		obj.Add("hasHashedEmail", false);
 
-		return Json(obj.ToString(Newtonsoft.Json.Formatting.None));
+		return Json(obj);
 	}
 
 	/// <summary>
@@ -128,11 +128,11 @@ public sealed class AccountController : JsonAPIController
 			});
 		}
 
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("id", account.ID.ToString());
 		obj.Add("displayName", account.Username);
-		obj.Add("externalAuths", new JObject());
-		return Json(obj.ToString(Newtonsoft.Json.Formatting.None));
+		obj.Add("externalAuths", new JsonObject());
+		return Json(obj);
 	}
 
 	[HttpGet("public/account")]
@@ -163,10 +163,10 @@ public sealed class AccountController : JsonAPIController
 		logger.LogInformation($"{authenticatedUser.Session.AccountID} is looking for {string.Join(", ", retrievedAccountIDs)}");
 
 		// create json response
-		var arr = new JArray();
+		var arr = new JsonArray();
 		foreach (Account account in accounts)
 		{
-			var obj = new JObject();
+			var obj = new JsonObject();
 			obj.Add("id", account.ID.ToString());
 			obj.Add("displayName", account.Username);
 			if (account.ID == authenticatedUser.Session.AccountID)
@@ -177,7 +177,7 @@ public sealed class AccountController : JsonAPIController
 				obj.Add("cabinedMode", false);
 			}
 
-			obj.Add("externalAuths", new JObject());
+			obj.Add("externalAuths", new JsonObject());
 			arr.Add(obj);
 		}
 
@@ -241,20 +241,20 @@ public sealed class AccountController : JsonAPIController
 		{
 			if (recaptchaToken is null)
 			{
-				return Conflict("Recaptcha token is missing");
+				return RegistrationConflict("recaptcha", "Recaptcha token is missing");
 			}
 
 			using HttpResponseMessage httpResponse = await httpClient.GetAsync($"https://www.google.com/recaptcha/api/siteverify?secret={Uri.EscapeDataString(reCaptchaSecret)}&response={Uri.EscapeDataString(recaptchaToken)}");
 			if (httpResponse.StatusCode != System.Net.HttpStatusCode.OK)
 			{
-				return Conflict("Recaptcha validation failed");
+				return RegistrationConflict("recaptcha", "Recaptcha validation failed");
 			}
 
 			var jsonResponse = await httpResponse.Content.ReadAsStringAsync();
-			var jsonData = JObject.Parse(jsonResponse);
-			if (jsonData["success"]?.ToObject<bool>() != true)
+			var jsonData = JsonNode.Parse(jsonResponse);
+			if (jsonData?["success"]?.GetValue<bool>() != true)
 			{
-				return Conflict("Recaptcha validation failed");
+				return RegistrationConflict("recaptcha", "Recaptcha validation failed");
 			}
 		}
 
@@ -262,13 +262,13 @@ public sealed class AccountController : JsonAPIController
 		if (account != null)
 		{
 			logger.LogInformation($"Could not register duplicate account: {username}");
-			return Conflict("Username already exists");
+			return RegistrationConflict("username_taken", $"Username '{username}' is already in use");
 		}
 
 		if (!ValidationHelper.ValidateUsername(username))
 		{
 			logger.LogInformation($"Entered an invalid username: {username}");
-			return Conflict("You have entered an invalid username");
+			return RegistrationConflict("invalid_username", "Username must be 3 to 32 characters and may not contain reserved or offensive words");
 		}
 
 		email = email.ToLower();
@@ -276,19 +276,19 @@ public sealed class AccountController : JsonAPIController
 		if (account != null)
 		{
 			logger.LogInformation($"Could not register duplicate email: {email}");
-			return Conflict("Email already exists");
+			return RegistrationConflict("email_taken", $"An account with email '{email}' already exists");
 		}
 
 		if (!ValidationHelper.ValidateEmail(email))
 		{
 			logger.LogInformation($"Entered an invalid email format: {email}");
-			return Conflict("You have entered an invalid email address");
+			return RegistrationConflict("invalid_email", "You have entered an invalid email address");
 		}
 
 		if (!ValidationHelper.ValidatePassword(password))
 		{
 			logger.LogInformation("Entered password was in invalid format");
-			return Conflict("Unexpected password format");
+			return RegistrationConflict("invalid_password", "Unexpected password format");
 		}
 
 		await accountService.CreateAccountAsync(username, email, password); // TODO: this cannot fail?
@@ -296,6 +296,15 @@ public sealed class AccountController : JsonAPIController
 		logger.LogInformation($"Registered new user: {username}");
 
 		return Ok("Account created successfully");
+	}
+
+	private ConflictObjectResult RegistrationConflict(string code, string message)
+	{
+		return Conflict(new ErrorResponse()
+		{
+			ErrorCode = code,
+			ErrorMessage = message
+		});
 	}
 
 	[HttpPatch("update/username")]

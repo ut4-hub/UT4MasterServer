@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Controllers.Epic;
 using UT4MasterServer.Models.DTO.Requests;
@@ -85,7 +85,7 @@ public sealed class ProfileController : JsonAPIController
 		// negative values probably mean index from back-to-front in array.
 
 		var body = await Request.Body.ReadAsStringAsync(1024);
-		var jsonBody = JObject.Parse(body);
+		var jsonBody = JsonHelper.ParseGameBody(body);
 
 		if (rvn == -1)
 		{
@@ -93,7 +93,7 @@ public sealed class ProfileController : JsonAPIController
 		}
 
 		// game sends empty json object as body
-		if (!(isRequestSentFromClient || isRequestSentFromServer) | profileId != "profile0" || !JToken.DeepEquals(jsonBody, JObject.Parse("{}")))
+		if (!(isRequestSentFromClient || isRequestSentFromServer) | profileId != "profile0" || jsonBody is not { Count: 0 })
 		{
 			logger.LogWarning($"QueryProfile received unexpected data! k:\"{clientKind}\" p:\"{profileId}\" rvn:\"{rvn}\" body:\"{body}\"");
 		}
@@ -109,15 +109,15 @@ public sealed class ProfileController : JsonAPIController
 		var revisionNumber = rvn + 1;
 		var commandRevision = rvn - 1;
 
-		JObject obj = new();
+		var obj = new JsonObject();
 		obj.Add("profileRevision", revisionNumber);
 		obj.Add("profileId", profileId);
 		obj.Add("profileChangesBaseRevision", revisionNumber);
-		var profileChanges = new JArray();
+		var profileChanges = new JsonArray();
 		// foreach {
-		JObject profileChange = new();
+		var profileChange = new JsonObject();
 		profileChange.Add("changeType", "fullProfileUpdate");
-		JObject profile = new();
+		var profile = new JsonObject();
 		{
 			profile.Add("_id", account.ID.ToString());
 			profile.Add("created", account.CreatedAt.ToStringISO());
@@ -129,7 +129,7 @@ public sealed class ProfileController : JsonAPIController
 			profile.Add("profileId", profileId);
 			profile.Add("version", "ut_base");
 		}
-		JObject items = new();
+		var items = new JsonObject();
 		foreach ((string item, int requiredLevel) profileItem in profileItems)
 		{
 #if (!DEBUG) || (DEBUG && true)
@@ -143,10 +143,10 @@ public sealed class ProfileController : JsonAPIController
 			// we don't really store obtained items, so we generate new id
 			// each time
 			var profileItemGuid = Guid.NewGuid().ToString();
-			items.Add(profileItemGuid, new JObject()
+			items.Add(profileItemGuid, new JsonObject()
 			{
 				{ "templateId", "Item." + profileItem.item },
-				{ "attributes", new JObject()
+				{ "attributes", new JsonObject()
 					{
 						{ "tradable", false }
 					}
@@ -155,28 +155,28 @@ public sealed class ProfileController : JsonAPIController
 			});
 		}
 		profile.Add("items", items);
-		JObject stats = new();
+		var stats = new JsonObject();
 		{
 			stats.Add("templateId", "profile_v2");
-			JObject attributes = new();
+			var attributes = new JsonObject();
 			attributes.Add("CountryFlag", account.CountryFlag);
 			attributes.Add("GoldStars", account.GoldStars);
-			JObject loginRewards = new();
+			var loginRewards = new JsonObject();
 			loginRewards.Add("nextClaimTime", null);
 			loginRewards.Add("level", 0);
 			loginRewards.Add("totalDays", 0);
 			attributes.Add("login_rewards", loginRewards);
 			attributes.Add("Avatar", account.Avatar);
 			attributes.Add("inventory_limit_bonus", 0);
-			attributes.Add("daily_purchases", new JObject());
-			attributes.Add("in_app_purchases", new JObject());
+			attributes.Add("daily_purchases", new JsonObject());
+			attributes.Add("in_app_purchases", new JsonObject());
 			attributes.Add("LastXPTime", (account.LastLoginAt - TimeSpan.FromSeconds(10)).ToUnixTimestamp()); // we don't store this info, send an arbitrary one
 			attributes.Add("XP", account.XP);
 			attributes.Add("Level", account.LevelStockLimited); // TODO: try values over 50
 			attributes.Add("BlueStars", account.BlueStars);
 			attributes.Add("RecentXP", 0);//account.XPLastMatch); // probably xp from last finished match
-			attributes.Add("boosts", new JArray());
-			attributes.Add("new_items", new JObject());
+			attributes.Add("boosts", new JsonArray());
+			attributes.Add("new_items", new JsonObject());
 			stats.Add("attributes", attributes);
 		}
 		profile.Add("stats", stats);
@@ -214,15 +214,19 @@ public sealed class ProfileController : JsonAPIController
 
 		var revisionNumber = rvn;
 
-		var obj = JObject.Parse(await Request.Body.ReadAsStringAsync(1024));
-		var avatar = obj["newAvatar"]?.ToObject<string>();
-		var flag = obj["newFlag"]?.ToObject<string>();
+		var request = JsonHelper.ParseGameBody(await Request.Body.ReadAsStringAsync(1024));
+		if (request == null)
+		{
+			return BadRequest();
+		}
+		var avatar = request["newAvatar"]?.ToString();
+		var flag = request["newFlag"]?.ToString();
 
-		obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("profileRevision", revisionNumber);
 		obj.Add("profileId", "profile0");
 		obj.Add("profileChangesBaseRevision", revisionNumber - 1);
-		var profileChanges = new JArray();
+		var profileChanges = new JsonArray();
 		if (avatar != null || flag != null)
 		{
 			Account? acc = await accountService.GetAccountAsync(user.Session.AccountID);
@@ -235,7 +239,7 @@ public sealed class ProfileController : JsonAPIController
 			if (avatar != null)
 			{
 				acc.Avatar = avatar;
-				JObject profileChange = new()
+				var profileChange = new JsonObject()
 				{
 					{ "changeType", "statModified" },
 					{ "name", "Avatar" },
@@ -247,7 +251,7 @@ public sealed class ProfileController : JsonAPIController
 			if (flag != null)
 			{
 				acc.CountryFlag = flag;
-				JObject profileChange = new()
+				var profileChange = new JsonObject()
 				{
 					{ "changeType", "statModified" },
 					{ "name", "CountryFlag" },
@@ -335,14 +339,14 @@ public sealed class ProfileController : JsonAPIController
 
 		var revisionNumber = rvn;
 
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("profileRevision", revisionNumber);
 		obj.Add("profileId", "profile0");
 		obj.Add("profileChangesBaseRevision", revisionNumber - 1);
-		var profileChanges = new JArray();
+		var profileChanges = new JsonArray();
 		{
 			acc.LastMatchAt = DateTime.UtcNow;
-			profileChanges.Add(new JObject()
+			profileChanges.Add(new JsonObject()
 			{
 				{ "changeType", "statModified" },
 				{ "name", "LastXPTime" },
@@ -350,7 +354,7 @@ public sealed class ProfileController : JsonAPIController
 			});
 
 			//acc.XPLastMatch = body.XPAmount;
-			profileChanges.Add(new JObject()
+			profileChanges.Add(new JsonObject()
 			{
 				{ "changeType", "statModified" },
 				{ "name", "RecentXP" },
@@ -358,14 +362,14 @@ public sealed class ProfileController : JsonAPIController
 			});
 
 			acc.XP += body.XPAmount;
-			profileChanges.Add(new JObject()
+			profileChanges.Add(new JsonObject()
 			{
 				{ "changeType", "statModified" },
 				{ "name", "XP" },
 				{ "value", acc.XP }
 			});
 
-			profileChanges.Add(new JObject()
+			profileChanges.Add(new JsonObject()
 			{
 				{ "changeType", "statModified" },
 				{ "name", "Level" },
@@ -374,10 +378,10 @@ public sealed class ProfileController : JsonAPIController
 		}
 		obj.Add("profileChanges", profileChanges);
 
-		obj.Add("notifications", new JArray()
+		obj.Add("notifications", new JsonArray()
 		{
 			{
-				new JObject()
+				new JsonObject()
 				{
 					{ "type", "XPProgress" },
 					{ "primary", false },

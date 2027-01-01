@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Models.Database;
 using UT4MasterServer.Common;
@@ -40,7 +40,7 @@ public sealed class FriendsController : JsonAPIController
 		}
 		var settings = xmppSync.Settings;
 		bool enabled = !string.IsNullOrWhiteSpace(settings.WebSocketUrl) && !string.IsNullOrWhiteSpace(settings.Domain);
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("enabled", enabled);
 		if (enabled)
 		{
@@ -71,14 +71,14 @@ public sealed class FriendsController : JsonAPIController
 
 		List<FriendRequest>? friends = await friendService.GetFriendsAsync(eid);
 
-		var arr = new JArray();
+		var arr = new JsonArray();
 		foreach (FriendRequest? friend in friends)
 		{
 			EpicID other = friend.Sender == eid ? friend.Receiver : friend.Sender;
 			var status = friend.Status == FriendStatus.Accepted ? "ACCEPTED" : "PENDING";
 			var direction = friend.Sender == eid ? "OUTBOUND" : "INBOUND";
 
-			var obj = new JObject();
+			var obj = new JsonObject();
 			obj.Add("accountId", other.ToString());
 			obj.Add("status", status);
 			obj.Add("direction", direction);
@@ -165,8 +165,8 @@ public sealed class FriendsController : JsonAPIController
 			return Json("[]", StatusCodes.Status401Unauthorized);
 		}
 
-		var obj = new JObject();
-		obj.Add("recentplayers", new JArray());
+		var obj = new JsonObject();
+		obj.Add("recentplayers", new JsonArray());
 		return Json(obj);
 	}
 
@@ -196,12 +196,12 @@ public sealed class FriendsController : JsonAPIController
 		// UE4 FOnlineFriendsMcp::QueryBlockedPlayers expects an object with
 		// blockedUsers array, not a bare array. Returning [] makes the client
 		// log "QueryBlockedPlayers request failed. Invalid response payload=[]".
-		var arr = new JArray();
+		var arr = new JsonArray();
 		foreach (FriendRequest? blockedUser in blockedUsers)
 		{
 			arr.Add(blockedUser.Receiver.ToString());
 		}
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("blockedUsers", arr);
 		return Json(obj);
 	}

@@ -62,16 +62,21 @@ export default class HttpService {
     const response = await fetch(url, fetchOptions);
 
     if (!response.ok) {
-      const errorResponseJson = await response
-        .json()
-        .catch(() => console.debug('Unable to parse error response JSON'));
-      const errorResponseText = await response
-        .text()
-        .catch(() => console.debug('Unable to read error body.'));
-      const errorMessage = errorResponseJson?.errorMessage ?? errorResponseText;
+      // the body can only be read once, so read it as text and parse that
+      const errorResponseText = await response.text().catch(() => '');
+      let errorResponseJson;
+      try {
+        errorResponseJson = JSON.parse(errorResponseText);
+      } catch {
+        console.debug('Unable to parse error response JSON');
+      }
+      const errorMessage =
+        errorResponseJson?.errorMessage ??
+        errorResponseJson?.title ??
+        errorResponseText;
       const errorCode = errorResponseJson?.errorCode ?? response.status;
       const defaultErrorMessage = `HTTP request error - ${response.status}: ${response.statusText}`;
-      throw new HttpError(errorCode, errorMessage ?? defaultErrorMessage);
+      throw new HttpError(errorCode, errorMessage || defaultErrorMessage);
     }
 
     const responseObj = await response.json().catch(() => {

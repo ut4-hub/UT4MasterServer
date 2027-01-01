@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Common;
 using UT4MasterServer.Common.Enums;
@@ -41,11 +41,11 @@ public sealed class PersonaController : JsonAPIController
 			return BadRequest();
 		}
 
-		var obj = new JObject
+		var obj = new JsonObject
 		{
 			{ "id", account.ID.ToString() },
 			{ "displayName", account.Username },
-			{ "extenalAuths", new JObject() }
+			{ "extenalAuths", new JsonObject() }
 		};
 
 		return Json(obj);

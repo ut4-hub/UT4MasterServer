@@ -5,6 +5,11 @@ using UT4MasterServer.Models.Database;
 
 namespace UT4MasterServer.Formatters;
 
+/// <summary>
+/// Body of POST stats/accountId/{id}/bulk: either statistics to store or names of statistics to read.
+/// </summary>
+public sealed record StatisticsBulkRequest(StatisticBase? Statistics, string[]? Names);
+
 public sealed class StatisticBaseInputFormatter : InputFormatter
 {
 	public StatisticBaseInputFormatter()
@@ -18,12 +23,39 @@ public sealed class StatisticBaseInputFormatter : InputFormatter
 
 		var rawValue = await reader.ReadToEndAsync();
 
+		if (TryParseNames(rawValue, out string[]? names))
+		{
+			return InputFormatterResult.Success(new StatisticsBulkRequest(null, names));
+		}
+
 		if (!TryParse(rawValue, out StatisticBase? newObject))
 		{
 			return InputFormatterResult.Failure();
 		}
 
-		return InputFormatterResult.Success(newObject);
+		return InputFormatterResult.Success(new StatisticsBulkRequest(newObject, null));
+	}
+
+	internal static bool TryParseNames(string rawValue, [NotNullWhen(true)] out string[]? names)
+	{
+		names = null;
+
+		var json = rawValue.TrimEnd('\0').Trim();
+		if (!json.StartsWith('['))
+		{
+			return false;
+		}
+
+		try
+		{
+			names = JsonSerializer.Deserialize<string[]>(json);
+		}
+		catch (JsonException)
+		{
+			return false;
+		}
+
+		return names is not null;
 	}
 
 	internal static bool TryParse(string rawValue, [NotNullWhen(true)] out StatisticBase? result)
@@ -54,6 +86,6 @@ public sealed class StatisticBaseInputFormatter : InputFormatter
 
 	protected override bool CanReadType(Type type)
 	{
-		return type == typeof(StatisticBase);
+		return type == typeof(StatisticsBulkRequest);
 	}
 }

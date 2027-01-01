@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using System.Net;
 using Microsoft.Extensions.Primitives;
-using Newtonsoft.Json;
+using UT4MasterServer.Common.Helpers;
 using UT4MasterServer.Models.Settings;
 
 namespace UT4MasterServer.Controllers;
@@ -40,33 +40,15 @@ public class JsonAPIController : ControllerBase
 	}
 
 	[NonAction]
-	public ContentResult Json(JToken content)
+	public ContentResult Json(JsonNode content)
 	{
-		return Json(content.ToString(Formatting.None));
+		return Json(content.ToJsonString(JsonHelper.ResponseOptions));
 	}
 
 	[NonAction]
-	public ContentResult Json(JToken content, int status)
+	public ContentResult Json(JsonNode content, int status)
 	{
-		ContentResult? r = Json(content.ToString(Formatting.None));
-		r.StatusCode = status;
-		return r;
-	}
-
-	[NonAction]
-	public ContentResult Json(JToken content, bool humanReadable)
-	{
-		Formatting formatting = humanReadable ? Formatting.Indented : Formatting.None;
-		return Json(content.ToString(formatting));
-	}
-
-	[NonAction]
-	public ContentResult Json(JToken content, int status, bool humanReadable)
-	{
-		Formatting formatting = humanReadable ? Formatting.Indented : Formatting.None;
-		ContentResult? r = Json(content.ToString(formatting));
-		r.StatusCode = status;
-		return r;
+		return Json(content.ToJsonString(JsonHelper.ResponseOptions), status);
 	}
 
 	//[NonAction]
