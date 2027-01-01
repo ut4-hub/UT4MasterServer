@@ -13,6 +13,7 @@
             <input
               id="email"
               v-model="email"
+              :class="{ 'is-invalid': errorField === 'email' }"
               type="email"
               class="form-control"
               name="email"
@@ -20,7 +21,9 @@
               placeholder="Email"
               autocomplete="email"
             />
-            <div class="invalid-feedback">Email is required</div>
+            <div class="invalid-feedback">
+              {{ errorField === 'email' ? errorMessage : 'Email is required' }}
+            </div>
           </div>
         </div>
         <div class="form-group row">
@@ -31,6 +34,7 @@
             <input
               id="username"
               v-model="username"
+              :class="{ 'is-invalid': errorField === 'username' }"
               type="text"
               class="form-control"
               name="username"
@@ -38,7 +42,13 @@
               placeholder="Username"
               autocomplete="off"
             />
-            <div class="invalid-feedback">Username is required</div>
+            <div class="invalid-feedback">
+              {{
+                errorField === 'username'
+                  ? errorMessage
+                  : 'Username is required'
+              }}
+            </div>
           </div>
         </div>
         <div class="form-group row">
@@ -96,6 +106,7 @@ import { validateEmail, validatePassword } from '@/utils/validation';
 import CryptoJS from 'crypto-js';
 import { useRouter } from 'vue-router';
 import AccountService from '@/services/account.service';
+import { HttpError } from '@/services/http.service';
 import { valid as vValid } from '@/directives/valid';
 import { VueRecaptcha } from 'vue-recaptcha';
 import { IRegisterRequest } from '@/types/register-request';
@@ -117,6 +128,7 @@ const formValid = computed(
 );
 const errorMessage = shallowRef('Error registering account. Please try again.');
 const submitAttempted = shallowRef(false);
+const errorField = shallowRef<'email' | 'username' | undefined>(undefined);
 const recaptchaToken = shallowRef<string | undefined>(undefined);
 
 const accountService = new AccountService();
@@ -134,6 +146,7 @@ function handleRecaptchaError() {
 
 async function register() {
   submitAttempted.value = true;
+  errorField.value = undefined;
   if (!formValid.value) {
     return;
   }
@@ -153,6 +166,16 @@ async function register() {
   } catch (err: unknown) {
     status.value = AsyncStatus.ERROR;
     errorMessage.value = (err as Error)?.message;
+    const code = String((err as HttpError)?.code);
+    if (code.endsWith('_email') || code === 'email_taken') {
+      errorField.value = 'email';
+    } else if (code.endsWith('_username') || code === 'username_taken') {
+      errorField.value = 'username';
+    }
+    // a field error is shown next to the field, which submit validation would hide
+    if (errorField.value) {
+      submitAttempted.value = false;
+    }
   }
 }
 </script>

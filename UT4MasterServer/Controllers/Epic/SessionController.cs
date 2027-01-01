@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Models.Database;
 using UT4MasterServer.Common;
@@ -201,7 +201,7 @@ public sealed class SessionController : JsonAPIController
 			await accountService.UpdateAccountAsync(account);
 		}
 
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("access_token", session.AccessToken.Value);
 		obj.Add("expires_in", session.AccessToken.ExpirationDurationInSeconds);
 		obj.Add("expires_at", session.AccessToken.ExpirationTime.ToStringISO());
@@ -226,7 +226,7 @@ public sealed class SessionController : JsonAPIController
 			if (includePerms == true)
 			{
 				// should probably be okay to send empty array
-				obj.Add("perms", new JArray());
+				obj.Add("perms", new JsonArray());
 				// the actual response can be found in perms.json file in original HttpListener example of this project
 			}
 
@@ -269,7 +269,7 @@ public sealed class SessionController : JsonAPIController
 			});
 		}
 
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("expiresInSeconds", code.Token.ExpirationDurationInSeconds);
 		obj.Add("code", code.Token.Value);
 		obj.Add("creatingClientId", code.CreatingClientID.ToString());
@@ -294,7 +294,7 @@ public sealed class SessionController : JsonAPIController
 
 		// this is epic's response when you are logged in.
 		// when you are not logged in, sid is set, and authorizationCode is null (or maybe just empty?)
-		var obj = new JObject();
+		var obj = new JsonObject();
 		obj.Add("redirectUrl", $"https://localhost/launcher/authorized?code={authCode.Token}");
 		obj.Add("authorizationCode", authCode.Token.ToString());
 		obj.Add("sid", null);
@@ -430,7 +430,7 @@ public sealed class SessionController : JsonAPIController
 			});
 		}
 
-		var obj = new JObject()
+		var obj = new JsonObject()
 		{
 			{ "token", user.AccessToken },
 			{ "session_id", user.Session.ID.ToString() },
@@ -446,7 +446,7 @@ public sealed class SessionController : JsonAPIController
 			{ "app", "ut" },
 			{ "in_app_id", user.Session.AccountID.ToString() },
 			{ "device_id", "ee64ee5f292b45f089a368cb7e43d82d" }, // TODO: figure out proper handling of device id
-			{ "perms", new JArray() } // TODO: none for now
+			{ "perms", new JsonArray() } // TODO: none for now
 		};
 
 		return Json(obj);

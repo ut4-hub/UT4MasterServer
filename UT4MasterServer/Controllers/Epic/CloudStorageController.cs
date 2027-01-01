@@ -2,7 +2,8 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.StaticFiles;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
+using UT4MasterServer.Common.Helpers;
 using UT4MasterServer.Authentication;
 using UT4MasterServer.Common;
 using UT4MasterServer.Models.Database;
@@ -89,14 +90,14 @@ public sealed class CloudStorageController : JsonAPIController
 					playerID = account.ID;
 				}
 
-				// build via JObject so a username containing '"' or '\' cannot break the json
-				var fakeStats = new JObject
+				// build via JsonObject so a username containing '"' or '\' cannot break the json
+				var fakeStats = new JsonObject
 				{
 					{ "PlayerName", playerName },
 					{ "StatsID", playerID.ToString() },
 					{ "Version", 0 }
 				};
-				file = new CloudFile() { RawContent = Encoding.UTF8.GetBytes(fakeStats.ToString(Newtonsoft.Json.Formatting.None)) };
+				file = new CloudFile() { RawContent = Encoding.UTF8.GetBytes(fakeStats.ToJsonString(JsonHelper.ResponseOptions)) };
 			}
 		}
 

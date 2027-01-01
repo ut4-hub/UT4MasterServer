@@ -3,6 +3,7 @@ using UT4MasterServer.Authentication;
 using UT4MasterServer.Common.Enums;
 using UT4MasterServer.Models.Database;
 using UT4MasterServer.Common;
+using UT4MasterServer.Formatters;
 using UT4MasterServer.Models.DTO.Responses;
 using UT4MasterServer.Services.Scoped;
 
@@ -65,12 +66,22 @@ public sealed class StatsController : JsonAPIController
 	}
 
 	[HttpPost("accountId/{id}/bulk")]
-	public async Task<IActionResult> CreateAccountStatistics(
+	public async Task<IActionResult> BulkAccountStatistics(
 		string id,
 		[FromQuery] OwnerType ownerType,
-		[FromBody] StatisticBase statisticBase)
+		[FromBody] StatisticsBulkRequest body)
 	{
 		var accountId = EpicID.FromString(id);
+
+		// a list of names is a read (player card lookup), with the same access as the GET routes above
+		if (body.Names != null)
+		{
+			List<StatisticDTO> all = await statisticsService.GetAllTimeAccountStatisticsAsync(accountId);
+			var wanted = new HashSet<string>(body.Names, StringComparer.OrdinalIgnoreCase);
+			return Ok(all.Where(s => wanted.Contains(s.Name)).ToList());
+		}
+
+		StatisticBase statisticBase = body.Statistics!;
 
 		if (User.Identity is not EpicUserIdentity user)
 		{
